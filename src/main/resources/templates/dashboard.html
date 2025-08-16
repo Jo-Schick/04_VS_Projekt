@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Dashboard | GroupTime</title>
+
+    <link rel="icon" type="image/png" th:href="@{/favicon/favicon-96x96.png}" sizes="96x96"/>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon/favicon.svg}"/>
+    <link rel="shortcut icon" th:href="@{/favicon/favicon.ico}"/>
+    <link rel="apple-touch-icon" sizes="180x180" th:href="@{/favicon/apple-touch-icon.png}"/>
+    <meta name="apple-mobile-web-app-title" content="GroupTime"/>
+    <link rel="manifest" th:href="@{/favicon/site.webmanifest}"/>
+
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}"/>
+    <link rel="stylesheet" th:href="@{/css/styles.css}"/>
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+    <div class="container">
+        <!-- Links: Brand + Neue Umfrage -->
+        <a class="navbar-brand fw-bold me-3" th:href="@{/dashboard}">GroupTime</a>
+        <a class="nav-link" th:href="@{/polls/create}">Neue Umfrage</a>
+
+        <!-- Rechts: Burger -->
+        <button class="navbar-toggler ms-auto" type="button"
+                data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="Menü umschalten">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <!-- Burger-Inhalt -->
+        <div class="collapse navbar-collapse ms-auto" id="mainNav">
+            <ul class="navbar-nav ms-auto m-2">
+                <li class="nav-item ms-auto me-2">
+                    <a class="nav-link" th:href="@{/profile}">Profil</a>
+                </li>
+                <li class="nav-item ms-auto me-2">
+                    <a class="nav-link text-danger" th:href="@{/logout}">Logout</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<main class="container p-5">
+    <h2 class="mb-4">Dein Dashboard</h2>
+    <!-- Eigene Umfragen -->
+    <div th:if="${polls != null and #lists.isEmpty(polls)}">
+
+        <p class="text-muted mb-4">Hallo <span class="text-primary bold" th:text="${username}"/>!
+            <br>Erstelle jetzt deine erste Umfrage! Einfach oben auf den Button <span class="bold text-info">Neue Umfrage</span>
+            klicken.</p>
+
+        <div class="alert alert-info">
+            Du hast noch keine Umfragen erstellt.
+        </div>
+    </div>
+
+    <div class="row g-4 mb-5" th:if="${polls != null and !#lists.isEmpty(polls)}">
+
+        <p class="text-muted mb-4">Willkommen zurück <span class="text-primary bold" th:text="${username}"/>!
+            <br>Schau jetzt in deine Umfragen und sieh was sich seit deinem letzten Login getan hat!</p>
+
+
+        <div class="col-md-6" th:each="poll : ${polls}">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title" th:text="${poll.title}">Umfragetitel</h5>
+                    <p class="card-text text-muted" th:text="${poll.description}">Beschreibung</p>
+                    <a class="btn btn-outline-primary btn-sm" th:href="@{/polls/{id}(id=${poll.id})}">Ansehen</a>
+
+                    <button
+                            type="button"
+                            class="btn btn-outline-danger btn-sm"
+                            data-bs-toggle="modal"
+                            data-bs-target="#deletePollModal"
+                            th:attr="
+    data-action=@{/polls/{id}/delete(id=${poll.id})},
+    data-title=${poll.title}
+  ">
+                        Löschen
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Teilgenommene Umfragen -->
+    <h4 class="mb-3">Teilgenommen</h4>
+
+    <div th:if="${votedPolls != null and #lists.isEmpty(votedPolls)}">
+        <div class="alert alert-secondary">
+            Du hast bisher an keiner Umfrage teilgenommen.
+        </div>
+    </div>
+
+    <div class="row g-4" th:if="${votedPolls != null and !#lists.isEmpty(votedPolls)}">
+        <div class="col-md-6" th:each="poll : ${votedPolls}">
+            <div class="card shadow-sm border border-primary">
+                <div class="card-body">
+                    <h5 class="card-title" th:text="${poll.title}">Umfragetitel</h5>
+                    <p class="card-text text-muted" th:text="${poll.description}">Beschreibung</p>
+                    <a class="btn btn-outline-primary btn-sm" th:href="@{/polls/{id}(id=${poll.id})}">Ansehen</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<div class="modal fade" id="deletePollModal" tabindex="-1" aria-labelledby="deletePollModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="deletePollForm" method="post" class="modal-content" th:action="@{/polls/delete}">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deletePollModalLabel">Umfrage löschen?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+            </div>
+            <div class="modal-body">
+                <p>
+                    Möchtest du die Umfrage <strong id="deletePollTitle">„Titel“</strong>
+                    wirklich löschen? Das kann nicht rückgängig gemacht werden.
+                </p>
+                <!-- CSRF, falls aktiv -->
+                <input type="hidden" name="_csrf" th:if="${_csrf != null}" th:value="${_csrf.token}">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="submit" class="btn btn-danger">Ja, löschen</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+
+<script>
+    const deleteModal = document.getElementById('deletePollModal');
+    const deleteForm = document.getElementById('deletePollForm');
+    const titleEl = document.getElementById('deletePollTitle');
+
+    deleteModal.addEventListener('show.bs.modal', (evt) => {
+        const btn = evt.relatedTarget;
+        if (!btn) return;
+
+        // Fertig gerenderte URL direkt übernehmen:
+        const action = btn.getAttribute('data-action');
+        const title = btn.getAttribute('data-title') || 'diese Umfrage';
+
+        if (action) deleteForm.setAttribute('action', action);
+        titleEl.textContent = `„${title}“`;
+    });
+</script>
+
+</body>
+</html>

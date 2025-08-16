@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title th:text="'Umfrage: ' + ${poll.title} + ' | GroupTime'">Umfrage</title>
+    <meta name="description"
+          th:content="${poll.description != null && !#strings.isEmpty(poll.description) ? poll.description : 'Stimme jetzt bei dieser Umfrage auf Grouptime ab!'}"/>
+    <meta name="author" content="Grouptime">
+
+    <meta property="og:title" th:attr="content=${'Umfrage: ' + poll.title + ' | GroupTime'}">
+    <meta property="og:description" th:attr="content=${poll.description}">
+    <meta property="og:type" content="website">
+    <meta property="og:url" th:attr="content=@{'/poll/' + ${poll.id}}">
+    <meta property="og:site_name" content="Grouptime">
+    <meta property="og:image" content="/static/img/og-image.png">
+
+    <link rel="icon" type="image/png" th:href="@{/favicon/favicon-96x96.png}" sizes="96x96"/>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon/favicon.svg}"/>
+    <link rel="shortcut icon" th:href="@{/favicon/favicon.ico}"/>
+    <link rel="apple-touch-icon" sizes="180x180" th:href="@{/favicon/apple-touch-icon.png}"/>
+    <meta name="apple-mobile-web-app-title" content="GroupTime"/>
+    <link rel="manifest" th:href="@{/favicon/site.webmanifest}"/>
+
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}"/>
+    <link rel="stylesheet" th:href="@{/css/styles.css}"/>
+</head>
+<body class="bg-light">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+    <div class="container">
+        <!-- Brand -->
+        <a class="navbar-brand fw-bold me-3" th:href="@{/dashboard}">GroupTime</a>
+
+        <!-- Direkt daneben -->
+        <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+                <a class="nav-link" th:href="@{/polls/create}">Neue Umfrage</a>
+            </li>
+        </ul>
+
+        <!-- Rechtsbündig: User / Login -->
+        <div class="collapse navbar-collapse justify-content-end">
+            <ul class="navbar-nav">
+                <!-- Eingeloggt -->
+                <li class="nav-item dropdown" th:if="${session.uuid != null}">
+                    <a class="nav-link dropdown-toggle" href="/" id="navbarUserDropdown" role="button"
+                       data-bs-toggle="dropdown" aria-expanded="false">
+                        <span th:text="${username}">Benutzer</span>
+                    </a>
+                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="navbarUserDropdown">
+                        <li><a class="dropdown-item" th:href="@{/profile}">Profil</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" th:href="@{/logout}">Logout</a></li>
+                    </ul>
+                </li>
+
+                <!-- Nicht eingeloggt -->
+                <li class="nav-item" th:if="${session.uuid == null}">
+                    <a class="nav-link" th:href="@{/login}">Login</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<!-- OTP Modal -->
+<div class="modal fade" id="otpModal" tabindex="-1" aria-labelledby="otpModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="otpModalLabel">Einmalpasswort gespeichert</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+            </div>
+            <div class="modal-body">
+                <p>
+                    Dein Einmalpasswort lautet:
+                    <code id="otpValue" class="fw-bold"></code>
+                </p>
+                <p class="mb-0">
+                    <small class="text-muted">
+                        Bitte notiere dir dieses Passwort. Du benötigst es, um deine Stimme später wieder zu bearbeiten.
+                        Aus Sicherheitsgründen wird es dir nur einmal angezeigt.
+                    </small>
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Verstanden</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container p-5">
+    <div>
+        <h2 th:text="${poll.title}">Titel</h2>
+        <p th:text="${poll.description}">Beschreibung</p>
+    </div>
+    <div th:if="${session.uuid == null}">
+        <input type="text" name="password" id="password" placeholder="Passwort">
+        <button id="changeVoteBtn" class="btn btn-outline-primary">Stimme bearbeiten
+        </button>
+    </div>
+
+</div>
+
+<main class="container p-2">
+    <!-- Formular für neue Stimme -->
+    <form id="voteForm">
+        <div class="table-responsive">
+            <table class="table table-bordered text-center align-middle">
+                <thead>
+                <tr>
+                    <th rowspan="2">Teilnehmer</th>
+                    <th th:each="col : ${tableColumns}"
+                        th:colspan="${col.colspan}"
+                        th:text="${#temporals.format(col.date, 'dd.MM')}"
+                        class="bg-light text-center text-nowrap">
+                    </th>
+                </tr>
+                <tr>
+                    <th th:each="opt : ${allOptions}">
+                        <span class="text-nowrap"
+                              th:text="${#temporals.format(opt.startTime, 'HH:mm')} + ' - ' + ${#temporals.format(opt.endTime, 'HH:mm')}"></span>
+                    </th>
+                </tr>
+                </thead>
+                <tbody id="voteTableBody">
+                <!-- Eigene/oberste Zeile: immer vorhanden -->
+                <tr id="myVoteRow">
+                    <td>
+                        <!-- Eingeloggt: Name fett -->
+                        <span th:if="${session.uuid != null}" class="fw-bold" th:text="${username}">Benutzer</span>
+
+                        <!-- Nicht eingeloggt: Name-Eingabe -->
+                        <input th:if="${session.uuid == null}"
+                               type="text"
+                               id="guestName"
+                               name="username"
+                               class="form-control form-control-sm w-auto"
+                               placeholder="Name">
+                    </td>
+
+                    <!-- Leere Checkboxen – werden bei Bedarf per JS befüllt oder ignoriert -->
+                    <td th:each="opt : ${allOptions}">
+                        <input type="checkbox"
+                               class="vote-checkbox myrow"
+                               name="optionIds"
+                               th:value="${opt.id}"
+                               th:checked="${voteDto.optionIds != null and voteDto.optionIds.contains(opt.id)}">
+                    </td>
+                </tr>
+
+                <!-- Alle existierenden Stimmen (standardmäßig mit Emojis) -->
+                <tr th:each="vote : ${votes}"
+                    th:id="'row-' + ${vote.id}"
+                    th:attr="data-voteid=${vote.id},data-username=${vote.username}">
+                    <td th:text="${vote.username}">Benutzer</td>
+                    <td th:each="opt : ${allOptions}">
+                        <span th:if="${vote.selectedOptionIds.contains(opt.id)}">✅</span>
+                        <span th:unless="${vote.selectedOptionIds.contains(opt.id)}">❌</span>
+                    </td>
+                </tr>
+
+                <!-- Ergebnis -->
+                <tr id="resultRow" class="table-secondary fw-semibold">
+                    <td>Ergebnis</td>
+                    <td th:each="opt : ${allOptions}"
+                        th:attr="data-optid=${opt.id}"
+                        th:text="${resultCounts[opt.id]}">0
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <small th:if="${session.uuid == null}" class="text-muted">
+            Beim ersten Speichern wird ein Einmalpasswort erzeugt und dir angezeigt. Bitte notieren!
+        </small>
+
+        <div class="mt-4">
+            <button id="submitVoteBtn" class="btn btn-success" type="submit">Abstimmung
+                speichern
+            </button>
+            <span id="saveMessage" class="text-success fw-semibold" style="display: none;">
+                Erfolgreich eingetragen
+            </span>
+        </div>
+    </form>
+</main>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+
+<script th:inline="javascript">
+    const pollId = /*[[${poll.id}]]*/ null;
+    const username = /*[[${username}]]*/ null;               // eingeloggt: Anzeigename
+    const isLoggedIn = /*[[${session.uuid != null}]]*/ false;
+
+    // ===== DOM-Referenzen =====
+    const voteForm = document.getElementById('voteForm');
+    const myVoteRow = document.getElementById('myVoteRow');
+    const passwordInput = document.getElementById('password');      // Gast-Passwort (oben)
+    const changeVoteBtn = document.getElementById('changeVoteBtn'); // „Stimme bearbeiten“-Button
+
+    // ===== Zustände (Client) =====
+    let myVoteId = /*[[${myVoteId}]]*/ null;               // eingeloggt: eigene Vote-ID (oder null)
+    let unlockedVoteId = null;        // freigeschaltete Gast-Stimme (Vote-ID)
+    let unlockedName = null;        // nur Anzeigezweck
+    let submittedAsGuestNew = false;  // true, wenn Gast NEU gespeichert hat
+    let guestPasswortCache = null;    // Passwort im Speicher (nicht UI)
+
+    // ===== Option-IDs aus Ergebniszeile lesen =====
+    function getAllOptionIds() {
+        return Array.from(document.querySelectorAll('#resultRow td[data-optid]'))
+            .map(td => td.getAttribute('data-optid'));
+    }
+
+    const allOptionIds = getAllOptionIds();
+
+    // ===== Helpers für DOM =====
+    const rowIdByVoteId = (voteId) => `row-${voteId}`;
+    const findRowByVoteId = (voteId) => document.getElementById(rowIdByVoteId(voteId));
+
+    function hideNewRow() {
+        if (myVoteRow) myVoteRow.style.display = 'none';
+        const nameInput = document.getElementById('guestName');
+        if (nameInput) nameInput.value = '';
+        // Passwort NICHT leeren – bleibt in guestPasswortCache (oder im Feld bis UNLOCK)
+    }
+
+    function showNewRow() {
+        if (!myVoteRow) return;
+        myVoteRow.style.display = '';
+        if (!isLoggedIn) {
+            const nameCell = myVoteRow.children[0];
+            if (nameCell) {
+                nameCell.innerHTML = `
+                    <input type="text" id="guestName" name="username" class="form-control" placeholder="Dein Name">
+                `;
+            }
+        }
+        myVoteRow.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+    }
+
+    function renderCheckboxesInRow(row, selectedIds = []) {
+        if (!row) return;
+        const nameCell = row.children[0];
+        if (nameCell) nameCell.classList.add('fw-bold');
+        for (let i = 0; i < allOptionIds.length; i++) {
+            const td = row.children[i + 1];
+            if (!td) continue;
+            td.innerHTML = `<input type="checkbox" class="vote-checkbox" value="${allOptionIds[i]}">`;
+            td.querySelector('input').checked = selectedIds.includes(allOptionIds[i]);
+        }
+    }
+
+    function renderEmojisInRow(row, selectedIds = []) {
+        if (!row) return;
+        for (let i = 0; i < allOptionIds.length; i++) {
+            const td = row.children[i + 1];
+            if (!td) continue;
+            td.textContent = selectedIds.includes(allOptionIds[i]) ? '✅' : '❌';
+        }
+    }
+
+    function readSelectedFromRow(row) {
+        const selected = [];
+        for (let i = 0; i < allOptionIds.length; i++) {
+            const td = row.children[i + 1];
+            if (!td) continue;
+            const cb = td.querySelector('input[type="checkbox"]');
+            if (cb) {
+                if (cb.checked) selected.push(allOptionIds[i]);
+            } else if (td.textContent.includes('✅')) {
+                selected.push(allOptionIds[i]);
+            }
+        }
+        return Array.from(new Set(selected));
+    }
+
+    // Ergebnis neu berechnen (lokal)
+    function recomputeResults() {
+        const counts = Object.fromEntries(allOptionIds.map(id => [id, 0]));
+        const rows = document.querySelectorAll('tbody tr[id^="row-"]');
+        rows.forEach(row => {
+            for (let i = 0; i < allOptionIds.length; i++) {
+                const td = row.children[i + 1];
+                if (!td) continue;
+                const cb = td.querySelector('input[type="checkbox"]');
+                const yes = cb ? cb.checked : td.textContent.includes('✅');
+                if (yes) counts[allOptionIds[i]]++;
+            }
+        });
+        allOptionIds.forEach(id => {
+            const cell = document.querySelector(`#resultRow td[data-optid="${id}"]`);
+            if (cell) cell.textContent = counts[id];
+        });
+    }
+
+    // Erfolgsmeldung
+    function showSaveMessage(message = "Erfolgreich gespeichert") {
+        const msgEl = document.getElementById("saveMessage");
+        if (!msgEl) return;
+        msgEl.textContent = message;
+        msgEl.style.display = "inline";
+        setTimeout(() => {
+            msgEl.style.display = "none";
+        }, 3000);
+    }
+
+    // Nach erfolgreichem Speichern (Gast entsperrt): zurück in Ausgangslage
+    function resetGuestEditStateAfterSave(voteId, selectedIds) {
+        const row = findRowByVoteId(voteId);
+        if (row) renderEmojisInRow(row, selectedIds || []);
+        showNewRow();
+        unlockedVoteId = null;       // erneutes Passwort nötig
+        unlockedName = null;
+        guestPasswortCache = null;
+        if (passwordInput) passwordInput.value = '';
+    }
+
+    // OTP-Modal
+    function showOtpModal(otp) {
+        const el = document.getElementById('otpValue');
+        if (el) el.textContent = otp;
+        const modalEl = document.getElementById('otpModal');
+        if (!modalEl) {
+            alert("Einmalpasswort: " + otp);
+            return;
+        } // Fallback
+        const modal = new bootstrap.Modal(modalEl);
+        modal.show();
+    }
+
+    // ===== WebSocket mit Auto-Reconnect =====
+    const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/poll';
+    let socket = null;
+    let reconnectAttempt = 0;
+    let manuallyClosed = false;
+
+    function attachHandlers(sock) {
+        sock.onopen = () => {
+            reconnectAttempt = 0;
+        };
+
+        sock.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+
+            // 1) Neuer Gast → OTP vom Server (privat)
+            if (msg.type === 'PASSWORD_ISSUED') {
+                // (voteId ist optional; für den Flow nicht nötig)
+                const key = `otpShown:${msg.pollId}:${msg.username}`;
+                if (!sessionStorage.getItem(key)) {
+                    sessionStorage.setItem(key, '1');
+                    const otp = msg.oneTimePassword || msg.otp || msg.password;
+                    if (otp) showOtpModal(otp);
+                }
+                hideNewRow();                 // Eingabezeile ausblenden
+                submittedAsGuestNew = false; // Reset
+                return;
+            }
+
+            // 2) Gast-UNLOCK → Zeile freischalten
+            if (msg.type === 'UNLOCK_OK') {
+                unlockedVoteId = String(msg.voteId);     // ← Vote-ID merken
+                unlockedName = msg.username;           // Anzeige
+                const selected = msg.selectedOptionIds || [];
+                let row = findRowByVoteId(unlockedVoteId);
+
+                if (!row) {
+                    // Zeile falls nötig minimal anlegen
+                    const resultRow = document.getElementById('resultRow');
+                    const emptyCells = allOptionIds.map(() => `<td></td>`).join('');
+                    resultRow.insertAdjacentHTML(
+                        'beforebegin',
+                        `<tr id="${rowIdByVoteId(unlockedVoteId)}" data-voteid="${unlockedVoteId}" data-username="${unlockedName}">
+                         <td>${unlockedName}</td>${emptyCells}
+                         </tr>`
+                    );
+                    row = findRowByVoteId(unlockedVoteId);
+                }
+
+                renderCheckboxesInRow(row, selected);
+                hideNewRow(); // obere Zeile weg
+                recomputeResults();
+                return;
+            }
+
+            if (msg.type === 'UNLOCK_FAIL') {
+                alert('Stimme konnte nicht freigeschaltet werden. Passwort prüfen.');
+                return;
+            }
+
+            // 3) VOTE-Broadcast für alle
+            if (msg.type === 'VOTE' || (!msg.type && msg.selectedOptionIds)) {
+                const voteId = String(msg.voteId);      // ← vom Server gesendet
+                const name = msg.username;            // Anzeige-Name
+                const selected = msg.selectedOptionIds || [];
+
+                // "Eigene" Stimme erkennen:
+                // - wenn myVoteId schon bekannt: über voteId
+                // - sonst (erste Stimme im eingeloggten Zustand): über username-Match
+                const isOwnLoggedInVote =
+                    isLoggedIn && (
+                        (myVoteId && String(myVoteId) === voteId) ||
+                        (!myVoteId && username && username === name)
+                    );
+
+                let row = findRowByVoteId(voteId);
+
+                if (!row) {
+                    if (isOwnLoggedInVote) {
+                        // === Eingeloggt & eigene erste Stimme ===
+                        // Keine neue Zeile einfügen! myVoteRow in echte Zeile "umwidmen".
+                        if (myVoteRow) {
+                            // ID und Data-Attribute setzen
+                            myVoteRow.id = rowIdByVoteId(voteId);
+                            myVoteRow.setAttribute('data-voteid', voteId);
+                            myVoteRow.setAttribute('data-username', name);
+
+                            // Name fett darstellen
+                            const nameCell = myVoteRow.children[0];
+                            if (nameCell) nameCell.innerHTML = `<span class="fw-bold">${name}</span>`;
+
+                            // Checkboxen einsetzen
+                            renderCheckboxesInRow(myVoteRow, selected);
+
+                            // myVoteId merken, damit weitere Updates per ID laufen
+                            myVoteId = voteId;
+
+                            row = myVoteRow;
+                            // WICHTIG: hier NICHT hideMyRow() aufrufen – es ist jetzt deine reale Zeile
+                        }
+                    } else {
+                        // === Alle anderen Stimmen: normale neue Zeile mit Emojis ===
+                        const resultRow = document.getElementById('resultRow');
+                        const cells = allOptionIds.map(id => `<td>${selected.includes(id) ? '✅' : '❌'}</td>`).join('');
+                        resultRow.insertAdjacentHTML(
+                            'beforebegin',
+                            `<tr id="${rowIdByVoteId(voteId)}" data-voteid="${voteId}" data-username="${name}">
+           <td>${name}</td>${cells}
+         </tr>`
+                        );
+                        row = findRowByVoteId(voteId);
+                    }
+                } else {
+                    // Zeile existiert: update
+                    const iAmEditing =
+                        (isLoggedIn && myVoteId && voteId === String(myVoteId) && row && !!row.querySelector('input[type="checkbox"]')) ||
+                        (!isLoggedIn && unlockedVoteId && voteId === unlockedVoteId && row && !!row.querySelector('input[type="checkbox"]'));
+
+                    if (iAmEditing) {
+                        // Eigene editierbare Zeile: Checkboxen beibehalten, nur checked setzen
+                        for (let i = 0; i < allOptionIds.length; i++) {
+                            const td = row.children[i + 1];
+                            const cb = td.querySelector('input[type="checkbox"]');
+                            if (cb) cb.checked = selected.includes(allOptionIds[i]);
+                        }
+                    } else {
+                        // Fremde Zeilen: Emojis
+                        renderEmojisInRow(row, selected);
+                    }
+                }
+
+                // Erfolgsmeldung für eigene Votes
+                if ((isLoggedIn && myVoteId && voteId === String(myVoteId)) ||
+                    (!isLoggedIn && unlockedVoteId && voteId === unlockedVoteId)) {
+                    showSaveMessage();
+                }
+
+                // Gast nach Speichern wieder zurücksetzen
+                if (!isLoggedIn && unlockedVoteId && voteId === unlockedVoteId) {
+                    resetGuestEditStateAfterSave(unlockedVoteId, selected);
+                }
+
+                recomputeResults();
+            }
+        };
+
+        sock.onclose = () => {
+            if (!manuallyClosed) scheduleReconnect();
+        };
+        sock.onerror = () => {
+            try {
+                sock.close();
+            } catch {
+            }
+        };
+    }
+
+    function connectWS() {
+        const s = new WebSocket(wsUrl);
+        attachHandlers(s);
+        socket = s;
+    }
+
+    function scheduleReconnect() {
+        reconnectAttempt = Math.min(reconnectAttempt + 1, 6);
+        const delay = Math.min(30000, 500 * Math.pow(2, reconnectAttempt)); // 0.5s..30s
+        setTimeout(() => {
+            if (!manuallyClosed) connectWS();
+        }, delay);
+    }
+
+    async function sendWS(payloadString) {
+        if (!socket || socket.readyState === WebSocket.CLOSING || socket.readyState === WebSocket.CLOSED) {
+            connectWS();
+        }
+        if (socket.readyState === WebSocket.CONNECTING) {
+            await new Promise(res => socket.addEventListener('open', res, {once: true}));
+        } else if (socket.readyState !== WebSocket.OPEN) {
+            await new Promise(res => setTimeout(res, 150));
+            if (socket.readyState !== WebSocket.OPEN) {
+                await new Promise(res => socket.addEventListener('open', res, {once: true}));
+            }
+        }
+        socket.send(payloadString);
+    }
+
+    window.addEventListener('beforeunload', () => {
+        manuallyClosed = true;
+        try {
+            socket?.close();
+        } catch {
+        }
+    });
+
+    // ===== Initial =====
+    document.addEventListener('DOMContentLoaded', () => {
+        // Eingeloggt: eigene Zeile sofort freischalten, falls vorhanden
+        if (isLoggedIn) {
+            const ownRow = myVoteId ? findRowByVoteId(String(myVoteId)) : null;
+            if (ownRow) {
+                const selected = readSelectedFromRow(ownRow);
+                renderCheckboxesInRow(ownRow, selected);
+                hideNewRow();
+            } else {
+                const nameCell = myVoteRow?.children?.[0];
+                if (nameCell && username) nameCell.innerHTML = `<span class="fw-bold">${username}</span>`;
+            }
+        }
+        recomputeResults();
+
+        // --- Stimme bearbeiten (Gast) ---
+        if (changeVoteBtn) {
+            changeVoteBtn.addEventListener('click', async (e) => {
+                e.preventDefault();
+                const pw = (passwordInput && passwordInput.value.trim()) || '';
+                if (!pw) {
+                    alert('Bitte das Einmalpasswort eingeben.');
+                    return;
+                }
+
+                guestPasswortCache = pw;
+                if (passwordInput) passwordInput.value = '';
+
+                const payload = {type: 'UNLOCK', pollId, password: pw};
+                try {
+                    await sendWS(JSON.stringify(payload));
+                } catch (err) {
+                    alert('Verbindung unterbrochen. Bitte Seite neu laden.');
+                }
+            });
+        }
+
+        // Absenden (alle Fälle) -> immer via WS
+        voteForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            let sourceRow = null;
+            const payload = {type: "VOTE", pollId, selectedOptionIds: []};
+
+            if (isLoggedIn) {
+                sourceRow = (myVoteId ? findRowByVoteId(String(myVoteId)) : myVoteRow) || myVoteRow;
+                payload.username = username; // Anzeigezweck
+                payload.auth = true;         // serverseitig: kein OTP erzeugen
+            } else if (unlockedVoteId) {
+                // Gast-Update via Passwort (nur aus Cache)
+                sourceRow = findRowByVoteId(unlockedVoteId);
+                if (!guestPasswortCache) {
+                    alert('Technischer Hinweis: Passwort nicht vorhanden. Bitte erneut freischalten.');
+                    return;
+                }
+                payload.password = guestPasswortCache;
+            } else {
+                // Neuer Gast
+                sourceRow = myVoteRow;
+                submittedAsGuestNew = true;
+                const nameInput = document.getElementById('guestName');
+                const enteredName = nameInput ? nameInput.value.trim() : '';
+                if (enteredName) payload.username = enteredName;
+                payload.auth = false; // Gast -> OTP erzeugen
+            }
+
+            if (!sourceRow) {
+                alert('Keine editierbare Zeile gefunden.');
+                return;
+            }
+
+            payload.selectedOptionIds = Array
+                .from(sourceRow.querySelectorAll('input[type="checkbox"]:checked'))
+                .map(cb => cb.value);
+
+            await sendWS(JSON.stringify(payload));
+            showSaveMessage();
+        });
+    });
+
+    // WS verbinden
+    connectWS();
+</script>
+</body>
+</html>

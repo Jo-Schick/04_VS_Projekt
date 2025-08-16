@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Profil | GroupTime</title>
+
+    <link rel="icon" type="image/png" th:href="@{/favicon/favicon-96x96.png}" sizes="96x96"/>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon/favicon.svg}"/>
+    <link rel="shortcut icon" th:href="@{/favicon/favicon.ico}"/>
+    <link rel="apple-touch-icon" sizes="180x180" th:href="@{/favicon/apple-touch-icon.png}"/>
+    <meta name="apple-mobile-web-app-title" content="GroupTime"/>
+    <link rel="manifest" th:href="@{/favicon/site.webmanifest}"/>
+
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}"/>
+    <link rel="stylesheet" th:href="@{/css/styles.css}"/>
+</head>
+<body class="bg-light">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+    <div class="container">
+        <!-- Brand -->
+        <a class="navbar-brand fw-bold me-3" th:href="@{/dashboard}">GroupTime</a>
+
+        <!-- Direkt daneben -->
+        <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+                <a class="nav-link" th:href="@{/polls/create}">Neue Umfrage</a>
+            </li>
+        </ul>
+
+        <!-- Rechtsbündig -->
+        <div class="d-flex ms-auto">
+            <a class="nav-link link-danger" th:href="@{/logout}">Logout</a>
+        </div>
+    </div>
+</nav>
+
+<!-- Profile Content -->
+<main class="container p-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="mb-4">Profil bearbeiten</h2>
+
+          <!-- Fehler- oder Erfolgsmeldung -->
+          <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+          <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+
+          <form th:action="@{/profile}" method="post" th:object="${userProfileDto}">
+            <div class="mb-3">
+              <label for="username" class="form-label">Benutzername</label>
+              <input type="text" class="form-control" id="username" th:field="*{username}" required>
+            </div>
+
+            <div class="mb-3">
+              <label for="email" class="form-label">E-Mail-Adresse</label>
+              <input type="email" class="form-control" id="email" th:field="*{email}" required>
+            </div>
+
+            <hr>
+
+            <h5 class="mb-3">Passwort ändern</h5>
+
+            <div class="mb-3">
+              <label for="oldPassword" class="form-label">Altes Passwort</label>
+              <input type="password" class="form-control" id="oldPassword" th:field="*{oldPassword}">
+            </div>
+
+            <div class="mb-3">
+              <label for="newPassword" class="form-label">Neues Passwort</label>
+              <input type="password" class="form-control" id="newPassword" th:field="*{newPassword}">
+            </div>
+
+            <div class="mb-3">
+              <label for="repeatPassword" class="form-label">Neues Passwort wiederholen</label>
+              <input type="password" class="form-control" id="repeatPassword" th:field="*{repeatPassword}">
+            </div>
+
+            <button type="submit" class="btn btn-primary">Speichern</button>
+          </form>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

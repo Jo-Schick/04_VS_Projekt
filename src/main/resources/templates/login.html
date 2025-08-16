@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Login | GroupTime</title>
+
+    <link rel="icon" type="image/png" th:href="@{/favicon/favicon-96x96.png}" sizes="96x96"/>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon/favicon.svg}"/>
+    <link rel="shortcut icon" th:href="@{/favicon/favicon.ico}"/>
+    <link rel="apple-touch-icon" sizes="180x180" th:href="@{/favicon/apple-touch-icon.png}"/>
+    <meta name="apple-mobile-web-app-title" content="GroupTime"/>
+    <link rel="manifest" th:href="@{/favicon/site.webmanifest}"/>
+
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}"/>
+    <link rel="stylesheet" th:href="@{/css/styles.css}"/>
+</head>
+<body class="bg-light">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/">GroupTime</a>
+    </div>
+</nav>
+
+
+<!-- Login Form -->
+<main class="container p-5">
+    <section class="d-flex align-items-center justify-content-center" style="min-height: 90vh;">
+        <div class="card p-4 shadow-sm" style="width: 100%; max-width: 400px;">
+            <h2 class="mb-4 text-center">Login</h2>
+
+            <form th:action="@{/login}" method="post" th:object="${userLoginDto}">
+
+
+                <div th:if="${param.logout}" class="alert alert-success">
+                    Sie wurden erfolgreich ausgeloggt.
+                </div>
+
+                <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">E-Mail-Adresse</label>
+                    <input type="email" class="form-control" id="email" th:field="*{email}" required>
+                </div>
+
+                <div class="mb-3">
+                    <label for="password" class="form-label">Passwort</label>
+                    <input type="password" class="form-control" id="password" th:field="*{password}" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">Einloggen</button>
+            </form>
+            <p class="text-center mt-3">
+                <a th:href="@{/register}" class="link-secondary">Jetzt registrieren</a>
+            </p>
+        </div>
+    </section>
+</main>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

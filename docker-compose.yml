@@ -1,0 +1,36 @@
+services:
+  app:
+    build: .
+    container_name: grouptime-app
+    environment:
+      SERVER_PORT: ${SERVER_PORT:-9090}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-grouptime}
+      DB_USER: ${DB_USER:-grouptime}
+      DB_PASSWORD: ${DB_PASSWORD:-grouptime}
+    ports:
+      - "${SERVER_PORT:-9090}:${SERVER_PORT:-9090}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    container_name: grouptime-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-grouptime}
+      POSTGRES_USER: ${DB_USER:-grouptime}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-grouptime}
+    ports:
+      - "${DB_PORTS:-5432}:${DB_PORTS:-5432}"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER:-grouptime} -d ${DB_NAME:-grouptime}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
