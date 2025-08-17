@@ -19,10 +19,10 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class WebSocketHandler extends TextWebSocketHandler {
 
-    // (optional) globale Liste – nicht mehr für Broadcasts verwendet
+    // Globale Sessions (nur Bookkeeping)
     private final Set<WebSocketSession> sessions = ConcurrentHashMap.newKeySet();
 
-    // NEU: pro Poll die verbundenen Sessions
+    // Poll-ID → verbundene Sessions
     private final Map<UUID, Set<WebSocketSession>> pollSessions = new ConcurrentHashMap<>();
 
     private final VoteRepository voteRepository;
@@ -32,13 +32,11 @@ public class WebSocketHandler extends TextWebSocketHandler {
         this.voteRepository = voteRepository;
     }
 
-    // ===== Session-Registrierung / -Pflege ===================================
+    // ==== Session-Lifecycle ===================================================
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         sessions.add(session);
-
-        // pollId bereits beim Connect aus der Query binden (idealer Weg)
         UUID pollIdFromQuery = extractPollIdFromQuery(session);
         if (pollIdFromQuery != null) {
             session.getAttributes().put("pollId", pollIdFromQuery);
@@ -49,7 +47,6 @@ public class WebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sessions.remove(session);
-
         UUID pollId = getPollIdFromSession(session);
         if (pollId != null) {
             Set<WebSocketSession> set = pollSessions.get(pollId);
@@ -87,21 +84,17 @@ public class WebSocketHandler extends TextWebSocketHandler {
 
     private UUID getPollIdFromSession(WebSocketSession session) {
         Object attr = session.getAttributes().get("pollId");
-        if (attr instanceof UUID u) return u;
+        if (attr instanceof UUID uuid) return uuid;
         if (attr instanceof String s) {
             try { return UUID.fromString(s); } catch (Exception ignored) {}
         }
         return null;
     }
 
-    /**
-     * Fallback: Falls die Session noch keiner pollId zugeordnet ist,
-     * versuche aus dem eingehenden Message-Payload (obj.pollId) zu binden.
-     */
+    // Bindet ggf. pollId aus Payload an die Session
     private UUID ensurePollBinding(WebSocketSession session, JSONObject obj) {
         UUID pollId = getPollIdFromSession(session);
         if (pollId != null) return pollId;
-
         if (obj.has("pollId")) {
             try {
                 pollId = UUID.fromString(obj.getString("pollId"));
@@ -113,14 +106,12 @@ public class WebSocketHandler extends TextWebSocketHandler {
         return null;
     }
 
-    // ===== Message Handling ===================================================
+    // ==== Message Handling ====================================================
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
         JSONObject obj = new JSONObject(message.getPayload());
         String type = obj.optString("type", "VOTE");
-
-        // Sicherstellen, dass die Session einer pollId zugeordnet ist
         ensurePollBinding(session, obj);
 
         switch (type) {
@@ -144,9 +135,9 @@ public class WebSocketHandler extends TextWebSocketHandler {
 
         // User aus Session
         UUID userId = null;
-        Object u = session.getAttributes().get("uuid");
-        if (u instanceof UUID uu) userId = uu;
-        else if (u instanceof String us) {
+        Object uuid = session.getAttributes().get("uuid");
+        if (uuid instanceof UUID uuid1) userId = uuid1;
+        else if (uuid instanceof String us) {
             try { userId = UUID.fromString(us); } catch (Exception ignored) {}
         }
 
@@ -155,22 +146,18 @@ public class WebSocketHandler extends TextWebSocketHandler {
         if (plainPw.isEmpty()) plainPw = null;
         String clientName = obj.optString("username", null);
         if (clientName != null && clientName.isBlank()) clientName = null;
-        boolean isAuth = obj.optBoolean("auth", false); // eingeloggte Clients senden auth:true
+        boolean isAuth = obj.optBoolean("auth", false); // Hinweis: in der aktuellen Logik ungenutzt
 
-        // ==== Stimme finden (sicher) ====
+        // Stimme ermitteln
         Vote vote;
         if (userId != null) {
-            // Eingeloggt: immer per (userId, pollId)
             vote = voteRepository.findByUserIdAndPollId(userId, pollId).orElseGet(Vote::new);
-
         } else if (plainPw != null) {
-            // Gast-Update: nur per Passwort
             final String pw = plainPw;
             vote = voteRepository.getAllByPollId(pollId).stream()
                     .filter(v -> v.getPasswordHash() != null && encoder.matches(pw, v.getPasswordHash()))
                     .findFirst()
                     .orElse(null);
-
             if (vote == null) {
                 JSONObject err = new JSONObject()
                         .put("type", "VOTE_FAIL")
@@ -179,7 +166,6 @@ public class WebSocketHandler extends TextWebSocketHandler {
                 return;
             }
         } else {
-            // Gast ohne Passwort: IMMER NEU anlegen (nie per Name suchen!)
             vote = null;
         }
 
@@ -190,40 +176,35 @@ public class WebSocketHandler extends TextWebSocketHandler {
         vote.setPollId(pollId);
         vote.setVotedAt(LocalDateTime.now());
 
-        // Eingeloggt: userId setzen, und nur beim NEU-Anlegen den Namen übernehmen
+        // Nutzer-/Gastnamen setzen
         if (userId != null) {
             vote.setUserId(userId);
             if ((isNew || vote.getUsername() == null || vote.getUsername().isBlank()) && clientName != null) {
                 vote.setUsername(clientName);
             }
         } else if (isNew && clientName != null) {
-            // Neuer Gast mit angegebenem Namen
             vote.setUsername(clientName);
         }
 
-        // Auswahl setzen (ElementCollection sauber)
+        // Auswahl übernehmen
         if (vote.getSelectedOptionIds() == null) vote.setSelectedOptionIds(new ArrayList<>());
         vote.getSelectedOptionIds().clear();
         vote.getSelectedOptionIds().addAll(incoming);
 
-        // OTP nur für GÄSTE und nur BEI NEU
+        // OTP für neue Gaststimmen
         if (isNew && userId == null) {
             String otp = generateOtp();
             vote.setPasswordHash(encoder.encode(otp));
-
-            // Falls noch kein Name gesetzt ist, Alias vergeben
             if (vote.getUsername() == null || vote.getUsername().isBlank()) {
                 String alias = "Gast-" + otp.substring(otp.length() - 4);
                 vote.setUsername(alias);
             }
-
-            // OTP nur an den Absender schicken (privat)
             sendPasswordIssued(session, pollId, vote.getUsername(), otp);
         }
 
         voteRepository.save(vote);
 
-        // Broadcast IMMER aus der gespeicherten Stimme – ABER nur an Clients dieser pollId
+        // Broadcast nur an Sessions dieser Umfrage
         JSONObject broadcast = new JSONObject();
         broadcast.put("type", "VOTE");
         broadcast.put("pollId", pollId.toString());
@@ -239,9 +220,9 @@ public class WebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private void handleUnlock(WebSocketSession session, JSONObject obj) throws Exception {
-        UUID pollId = UUID.fromString(obj.getString("pollId"));
-        String password = obj.optString("password", "").trim();
+    private void handleUnlock(WebSocketSession session, JSONObject payload) throws Exception {
+        UUID pollId = UUID.fromString(payload.getString("pollId"));
+        String password = payload.optString("password", "").trim();
         if (password.isEmpty()) {
             sendUnlockFail(session, "missing_password");
             return;
@@ -269,7 +250,6 @@ public class WebSocketHandler extends TextWebSocketHandler {
         }
         ok.put("selectedOptionIds", sel);
 
-        // Antwort nur an den Absender (kein Broadcast)
         if (session.isOpen()) session.sendMessage(new TextMessage(ok.toString()));
     }
 

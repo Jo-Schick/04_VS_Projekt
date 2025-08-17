@@ -13,7 +13,7 @@ public class PollNotFoundHandler {
     public String handleBadUuid(MethodArgumentTypeMismatchException ex,
                                 HttpServletResponse response,
                                 Model model) {
-        // Trifft nur, wenn das @PathVariable "id" ein UUID sein sollte
+
         if ("id".equals(ex.getName()) && ex.getRequiredType() == UUID.class) {
             response.setStatus(HttpStatus.NOT_FOUND.value());
             model.addAttribute("lookupId", "unbekannt/ungültig");

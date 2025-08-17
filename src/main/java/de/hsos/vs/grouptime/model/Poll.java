@@ -28,6 +28,7 @@ public class Poll {
 
     @Column(nullable = false)
     private UUID ownerId;
+
     private String description;
 
     @Column(nullable = false)

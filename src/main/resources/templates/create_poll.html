@@ -19,25 +19,27 @@
 
 <body class="bg-light">
 
-<!-- Navbar -->
 <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
     <div class="container">
-        <a class="navbar-brand fw-bold" th:href="@{/dashboard}">GroupTime</a>
+        <!-- Links: Brand + Neue Umfrage -->
+        <a class="navbar-brand fw-bold me-3" th:href="@{/dashboard}">GroupTime</a>
         <a class="nav-link" th:href="@{/polls/create}">Neue Umfrage</a>
-        <div class="collapse navbar-collapse justify-content-end">
-            <ul class="navbar-nav">
-                <li class="nav-item dropdown" th:if="${session.uuid != null}">
-                    <a class="nav-link dropdown-toggle" href="/" id="navbarUserDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <span th:text="${username}">Benutzer</span>
-                    </a>
-                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="navbarUserDropdown">
-                        <li><a class="dropdown-item" th:href="@{/profile}">Profil</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item text-danger" th:href="@{/logout}">Logout</a></li>
-                    </ul>
+
+        <!-- Rechts: Burger -->
+        <button class="navbar-toggler ms-auto" type="button"
+                data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="Menü umschalten">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <!-- Burger-Inhalt -->
+        <div class="collapse navbar-collapse ms-auto" id="mainNav">
+            <ul class="navbar-nav ms-auto m-2">
+                <li class="nav-item ms-auto me-2">
+                    <a class="nav-link" th:href="@{/profile}">Profil</a>
                 </li>
-                <li class="nav-item" th:if="${session.uuid == null}">
-                    <a class="nav-link" th:href="@{/login}">Login</a>
+                <li class="nav-item ms-auto me-2">
+                    <a class="nav-link text-danger" th:href="@{/logout}">Logout</a>
                 </li>
             </ul>
         </div>
@@ -57,7 +59,8 @@
 
         <div class="mb-3">
             <label for="description" class="form-label">Beschreibung</label>
-            <textarea class="form-control" id="description" name="description" rows="3" th:field="*{description}"></textarea>
+            <textarea class="form-control" id="description" name="description" rows="3"
+                      th:field="*{description}"></textarea>
         </div>
 
         <h5>Terminvorschläge</h5>
@@ -78,27 +81,26 @@
         const container = document.getElementById("date-options");
 
         const dateBlock = document.createElement("div");
-        // Bootstrap-Utilities statt eigener CSS-Klassen
         dateBlock.className = "border p-3 mb-3 rounded";
         dateBlock.setAttribute("data-index", dateIndex);
 
         dateBlock.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <div class="d-flex align-items-center gap-2">
-          <label class="form-label mb-0 me-2">Datum:</label>
-          <input type="date" name="dateOptions[${dateIndex}].date" class="form-control d-inline w-auto" required>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('.border').remove()">
-          Entfernen
-        </button>
-      </div>
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex align-items-center gap-2">
+              <label class="form-label mb-0 me-2">Datum:</label>
+              <input type="date" name="dateOptions[${dateIndex}].date" class="form-control d-inline w-auto" required>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('.border').remove()">
+              Entfernen
+            </button>
+          </div>
 
-      <div class="time-slots mb-2"></div>
+          <div class="time-slots mb-2"></div>
 
-      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addTimeSlot(this)">
-        + Zeit hinzufügen
-      </button>
-    `;
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addTimeSlot(this)">
+            + Zeit hinzufügen
+          </button>
+        `;
 
         container.appendChild(dateBlock);
         dateIndex++;
@@ -111,7 +113,6 @@
         const slotIndex = timeSlotsContainer.children.length;
 
         const div = document.createElement("div");
-        // Flex-Layout + Abstände über Bootstrap
         div.className = "d-flex align-items-center gap-2 mb-2";
         div.innerHTML = `
           <input type="time" name="dateOptions[${index}].timeRanges[${slotIndex}].startTime" class="form-control w-auto" required>

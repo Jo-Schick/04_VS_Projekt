@@ -26,11 +26,9 @@ public class ProfileController {
 
     @GetMapping
     public String showProfile(Model model, HttpSession session) {
-        // Nutzer aus Session laden
         User user = loadUserFromSession(session);
         if (user == null) return "redirect:/login";
 
-        // DTO befüllen und an View geben
         UserProfileDto dto = new UserProfileDto(user.getUsername(), user.getEmail(), null, null, null);
         model.addAttribute("userProfileDto", dto);
         return "profile";
@@ -40,11 +38,10 @@ public class ProfileController {
     public String updateProfile(@ModelAttribute UserProfileDto dto,
                                 HttpSession session,
                                 Model model) {
-        // Nutzer aus Session laden
         User user = loadUserFromSession(session);
         if (user == null) return "redirect:/login";
 
-        // E-Mail prüfen (bereits vergeben?)
+        // E-Mail-Kollision prüfen
         if (!dto.getEmail().equals(user.getEmail()) &&
                 userRepository.getUserByEmail(dto.getEmail()).isPresent()) {
             model.addAttribute("error", "Diese E-Mail-Adresse ist bereits vergeben.");
@@ -52,7 +49,7 @@ public class ProfileController {
             return "profile";
         }
 
-        // Passwort prüfen/ändern (nur wenn altes PW gesetzt)
+        // Optional: Passwortwechsel, wenn altes Passwort angegeben ist
         if (dto.getOldPassword() != null && !dto.getOldPassword().isBlank()) {
             if (!passwordEncoder.matches(dto.getOldPassword(), user.getPasswordHash())) {
                 model.addAttribute("error", "Das alte Passwort ist nicht korrekt.");
@@ -67,18 +64,15 @@ public class ProfileController {
             user.setPasswordHash(passwordEncoder.encode(dto.getNewPassword()));
         }
 
-        // Username & E-Mail speichern
+        // Stammdaten aktualisieren
         user.setUsername(dto.getUsername());
         user.setEmail(dto.getEmail());
         userRepository.save(user);
 
-        // Erfolgsmeldung und aktuelles DTO zurückgeben
         model.addAttribute("success", "Profil wurde erfolgreich aktualisiert.");
         model.addAttribute("userProfileDto", dto);
         return "profile";
     }
-
-    // --- Helper ---
 
     // UUID aus Session lesen und Nutzer laden
     private User loadUserFromSession(HttpSession session) {

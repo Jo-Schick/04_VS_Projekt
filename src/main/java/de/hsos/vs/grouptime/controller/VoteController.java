@@ -46,31 +46,31 @@ public class VoteController {
                              HttpSession session,
                              RedirectAttributes redirectAttributes) {
 
-        // Poll laden
+        // Umfrage laden
         Optional<Poll> pollOpt = pollRepository.getPollById(id);
         if (pollOpt.isEmpty()) return "redirect:/dashboard";
         Poll poll = pollOpt.get();
 
-        // Nutzer bestimmen (eingeloggt)
+        // Eingeloggten Nutzer ermitteln; ggf. Namen überschreiben
         UUID userId = (UUID) session.getAttribute("uuid");
-        String finalUsername = username;
+        String resolvedUsername = username;
         if (userId != null) {
             Optional<User> userOpt = userRepository.getUserById(userId);
             if (userOpt.isEmpty()) return "redirect:/login";
-            finalUsername = userOpt.get().getUsername();
+            resolvedUsername = userOpt.get().getUsername();
         }
 
-        // Name muss vorhanden sein
-        if (finalUsername == null || finalUsername.isBlank()) {
+        // Name erforderlich (für Gäste)
+        if (resolvedUsername == null || resolvedUsername.isBlank()) {
             redirectAttributes.addFlashAttribute("error", "Name erforderlich.");
             return "redirect:/polls/" + id;
         }
 
-        // Existierende Stimme laden oder neue anlegen
-        Optional<Vote> existing = voteRepository.getVoteByPollIdAndUsername(id, finalUsername);
+        // Existierende Stimme laden (per Poll + Username)
+        Optional<Vote> existing = voteRepository.getVoteByPollIdAndUsername(id, resolvedUsername);
         Vote vote = existing.orElse(new Vote());
 
-        // Keine Auswahl -> Stimme löschen
+        // Keine Auswahl: Stimme entfernen
         if (optionIds == null || optionIds.isEmpty()) {
             voteRepository.delete(vote);
             redirectAttributes.addFlashAttribute("success", "Deine Stimme wurde entfernt.");
@@ -80,18 +80,17 @@ public class VoteController {
         // Stimme setzen/aktualisieren
         vote.setPollId(poll.getId());
         vote.setUserId(userId);
-        vote.setUsername(finalUsername);
-        vote.setSelectedOptionIds(optionIds); // optionIds ist hier != null und nicht leer
+        vote.setUsername(resolvedUsername);
+        vote.setSelectedOptionIds(optionIds);
         vote.setVotedAt(LocalDateTime.now());
 
-        // Gast: Passwort setzen (einmalig oder wenn neues Passwort übergeben)
+        // Gäste: Einmalpasswort setzen (neu oder aktualisieren, wenn übergeben)
         if (userId == null && (vote.getPasswordHash() == null || password != null)) {
             String raw = (password != null) ? password : UUID.randomUUID().toString().substring(0, 6);
             vote.setPasswordHash(passwordEncoder.encode(raw));
             redirectAttributes.addFlashAttribute("success", "Abgestimmt! Merke dir dein Einmalpasswort.");
         }
 
-        // Speichern und zurück zur Ansicht
         voteRepository.save(vote);
         return "redirect:/polls/" + id;
     }

@@ -32,19 +32,14 @@ public class DashboardController {
 
     @GetMapping("/dashboard")
     public String dashboard(HttpSession session, Model model) {
-        // Nutzer aus Session laden
         User user = loadUserFromSession(session);
         if (user == null) {
             return "redirect:/login";
         }
 
-        // Eigene Umfragen
         List<Poll> ownPolls = pollRepository.getPollsByOwnerId(user.getId());
-
-        // Umfragen, an denen man teilgenommen hat (ohne Duplikate)
         List<Poll> votedPolls = loadVotedPolls(user.getId(), ownPolls);
 
-        // Daten für View
         model.addAttribute("username", user.getUsername());
         model.addAttribute("polls", ownPolls);
         model.addAttribute("votedPolls", votedPolls);
@@ -53,7 +48,7 @@ public class DashboardController {
 
     // --- Helpers ---
 
-    // UUID aus Session lesen und Nutzer laden
+    // Lädt den aktuellen Benutzer aus der Session (oder null falls nicht eingeloggt)
     private User loadUserFromSession(HttpSession session) {
         UUID userId = (UUID) session.getAttribute("uuid");
         if (userId == null) return null;
@@ -61,15 +56,18 @@ public class DashboardController {
         return userOpt.orElse(null);
     }
 
-    // Votes laden -> Poll-IDs -> Polls -> Duplikate (Owner) entfernen
+    // Lädt alle Umfragen, an denen der User teilgenommen hat (ohne eigene Umfragen)
     private List<Poll> loadVotedPolls(UUID userId, List<Poll> ownPolls) {
         List<Vote> votes = voteRepository.getVotesByUserId(userId);
         Set<UUID> pollIds = votes.stream().map(Vote::getPollId).collect(Collectors.toSet());
         if (pollIds.isEmpty()) return List.of();
 
         List<Poll> voted = pollRepository.getPollsByIdIn(pollIds);
+
+        // Eigene Umfragen aus der Liste entfernen
         Set<UUID> ownIds = ownPolls.stream().map(Poll::getId).collect(Collectors.toSet());
         voted.removeIf(p -> ownIds.contains(p.getId()));
+
         return voted;
     }
 }

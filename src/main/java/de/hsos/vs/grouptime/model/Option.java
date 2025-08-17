@@ -14,12 +14,12 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Option {
-
     @Id
     @GeneratedValue
     private UUID id;
 
     private LocalDateTime startTime;
+
     private LocalDateTime endTime;
 
     @ManyToOne()

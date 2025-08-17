@@ -14,10 +14,8 @@ public class HomeController {
     public String index(HttpSession session, Model model) {
         UUID userId = (UUID) session.getAttribute("uuid");
         if (userId != null) {
-            // Nutzer-Id (falls vorhanden) ins Model legen
-            model.addAttribute("uuid", session.getAttribute("uuid"));
+            model.addAttribute("uuid", userId);
         }
-        // Startseite rendern
         return "index";
     }
 }

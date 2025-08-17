@@ -37,10 +37,8 @@ public class PollController {
     @GetMapping("/create")
     public String showCreateForm(HttpSession session, Model model) {
         User user = loadUserFromSession(session);
-        if (user == null) {
-            return "redirect:/login";
-        }
-        // Formular mit leerem DTO befüllen (falls nicht vorhanden)
+        if (user == null) return "redirect:/login";
+
         if (!model.containsAttribute("pollDto")) {
             model.addAttribute("pollDto", new PollCreateDto());
         }
@@ -50,11 +48,10 @@ public class PollController {
 
     @PostMapping("/create")
     public String createPoll(@ModelAttribute PollCreateDto dto, HttpSession session, Model model) {
-        // Nutzer prüfen
         UUID userId = (UUID) session.getAttribute("uuid");
         if (userId == null) return "redirect:/login";
 
-        // Poll anlegen (Basisdaten)
+        // Poll-Stammdaten
         Poll poll = Poll.builder()
                 .title(dto.getTitle())
                 .description(dto.getDescription())
@@ -62,8 +59,7 @@ public class PollController {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-
-        // Optionen aus DTO erzeugen
+        // Optionen aus Datum/Zeit-Bereichen erzeugen
         List<Option> options = new ArrayList<>();
         for (DateOptionsDto dateOption : dto.getDateOptions()) {
             for (TimeRangeDto range : dateOption.getTimeRanges()) {
@@ -76,10 +72,8 @@ public class PollController {
         }
 
         if (!options.isEmpty()) {
-            // Optionen setzen und speichern
             poll.setOptions(options);
             pollRepository.save(poll);
-
             return "redirect:/dashboard";
         } else {
             model.addAttribute("error", "Keine Optionen angelegt!");
@@ -87,19 +81,16 @@ public class PollController {
             model.addAttribute("username", loadUserFromSession(session).getUsername());
             return "create_poll";
         }
-
-
     }
 
     @GetMapping("/{id}")
     public String viewPoll(@PathVariable UUID id, Model model, HttpSession session) {
-        // Poll laden
         Optional<Poll> pollOpt = pollRepository.getPollById(id);
         if (pollOpt.isEmpty()) return "poll_not_found";
         Poll poll = pollOpt.get();
         model.addAttribute("poll", poll);
 
-        // Optionen nach Datum gruppieren (sortiert)
+        // Optionen nach Datum gruppieren (stabile Reihenfolge)
         List<Option> options = poll.getOptions();
         Map<LocalDate, List<Option>> dateToOptions = options.stream()
                 .sorted(Comparator.comparing(Option::getStartTime))
@@ -109,22 +100,23 @@ public class PollController {
                         Collectors.toList()
                 ));
 
-        // Spalten (Datum -> Optionen)
+        // Spaltenbeschreibung für die Tabelle
         List<PollTableDto> tableColumns = dateToOptions.entrySet().stream()
                 .map(e -> new PollTableDto(e.getKey(), e.getValue()))
                 .collect(Collectors.toList());
         model.addAttribute("tableColumns", tableColumns);
 
-        // Flache Liste aller Optionen (für Zeilen)
+        // Flache Options-Liste für die Zeilen
         List<Option> allOptions = tableColumns.stream()
                 .flatMap(col -> col.getOptions().stream())
                 .collect(Collectors.toList());
         model.addAttribute("allOptions", allOptions);
 
-        // Alle Stimmen zu diesem Poll
+        // Alle Stimmen der Umfrage
         List<Vote> allVotes = voteRepository.getAllByPollId(poll.getId());
         model.addAttribute("votes", allVotes);
 
+        // Ergebniszähler je Option
         Map<UUID, Long> resultCounts = new LinkedHashMap<>();
         for (Option opt : options) {
             long count = allVotes.stream()
@@ -134,7 +126,7 @@ public class PollController {
         }
         model.addAttribute("resultCounts", resultCounts);
 
-        // Aktuellen Nutzer ermitteln (falls eingeloggt)
+        // eingeloggten Nutzer ermitteln und ggf. eigene Vote-ID bereitstellen
         UUID userId = (UUID) session.getAttribute("uuid");
         String username = null;
 
@@ -144,16 +136,15 @@ public class PollController {
                 model.addAttribute("owner", poll.isOwner(user.getId()));
             });
 
-            // robust: alle Stimmen holen, jüngste nehmen, ggf. Duplikate bereinigen
-            List<Vote> list = voteRepository.findAllByUserIdAndPollId(userId, poll.getId());
-            if (!list.isEmpty()) {
-                list.sort(Comparator.comparing(Vote::getVotedAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed());
-                Vote latest = list.get(0);
+            // Mehrfach-Votes desselben Users
+            List<Vote> userVotes = voteRepository.findAllByUserIdAndPollId(userId, poll.getId());
+            if (!userVotes.isEmpty()) {
+                userVotes.sort(Comparator.comparing(Vote::getVotedAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed());
+                Vote latest = userVotes.get(0);
                 model.addAttribute("myVoteId", latest.getId());
 
-                if (list.size() > 1) {
-                    // optional: Duplikate wegräumen (einmalig)
-                    voteRepository.deleteAll(list.subList(1, list.size()));
+                if (userVotes.size() > 1) {
+                    voteRepository.deleteAll(userVotes.subList(1, userVotes.size()));
                 }
             }
         }
@@ -173,38 +164,33 @@ public class PollController {
 
     @PostMapping("/{id}/delete")
     @Transactional
-    public String deletePoll(@PathVariable UUID id, HttpSession session, RedirectAttributes ra) {
+    public String deletePoll(@PathVariable UUID id, HttpSession session, RedirectAttributes redirectAttributes) {
         UUID userId = (UUID) session.getAttribute("uuid");
         if (userId == null) return "redirect:/login";
 
         Optional<Poll> pollOpt = pollRepository.getPollById(id);
         if (pollOpt.isEmpty()) {
-            ra.addFlashAttribute("error", "Umfrage nicht gefunden.");
+            redirectAttributes.addFlashAttribute("error", "Umfrage nicht gefunden.");
             return "redirect:/dashboard";
         }
         Poll poll = pollOpt.get();
 
-        // Owner-Check
-        if (!poll.isOwner(userId)) { // du nutzt bereits poll.isOwner(userId)
-            ra.addFlashAttribute("error", "Keine Berechtigung diese Umfrage zu löschen.");
+        if (!poll.isOwner(userId)) {
+            redirectAttributes.addFlashAttribute("error", "Keine Berechtigung diese Umfrage zu löschen.");
             return "redirect:/dashboard";
         }
 
-        // Votes löschen
+        // Reihenfolge: zugehörige Votes entfernen, dann Poll löschen
         voteRepository.deleteByPollId(id);
-
-        // Poll löschen
         pollRepository.deleteById(id);
 
-        ra.addFlashAttribute("success", "Umfrage wurde gelöscht.");
+        redirectAttributes.addFlashAttribute("success", "Umfrage wurde gelöscht.");
         return "redirect:/dashboard";
     }
 
     private User loadUserFromSession(HttpSession session) {
         UUID userId = (UUID) session.getAttribute("uuid");
         if (userId == null) return null;
-        Optional<User> userOpt = userRepository.getUserById(userId);
-        return userOpt.orElse(null);
+        return userRepository.getUserById(userId).orElse(null);
     }
-
 }

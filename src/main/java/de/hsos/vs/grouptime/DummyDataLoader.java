@@ -33,10 +33,10 @@ public class DummyDataLoader implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        // Nur initial befüllen, wenn noch keine User existieren
+        // Abbrechen, falls schon Nutzer existieren
         if (userRepository.count() > 0) return;
 
-        // === Nutzer anlegen ===
+        // Beispielnutzer
         User test = userRepository.save(User.builder()
                 .email("test@test.de")
                 .username("Test")
@@ -55,14 +55,12 @@ public class DummyDataLoader implements CommandLineRunner {
                 .passwordHash(encoder.encode("Geheim123"))
                 .build());
 
-        // === Hilfsfunktion: Poll mit 2 Tagen x 2 Slots (4 Optionen) erzeugen ===
-        Poll pollTest   = createAndSavePollWithOptions("Erste Umfrage", "Umfrage von Test",  test);
-        Poll pollAlice  = createAndSavePollWithOptions("Erste Umfrage", "Umfrage von Alice", alice);
-        Poll pollBob    = createAndSavePollWithOptions("Erste Umfrage", "Umfrage von Bob",   bob);
+        // Beispielumfragen
+        Poll pollTest  = createAndSavePollWithOptions("Erste Umfrage", "Umfrage von Test",  test);
+        Poll pollAlice = createAndSavePollWithOptions("Erste Umfrage", "Umfrage von Alice", alice);
+        Poll pollBob   = createAndSavePollWithOptions("Erste Umfrage", "Umfrage von Bob",   bob);
 
-        // === Stimmen anlegen ===
-
-        // Bob: nimmt an allen Umfragen teil und wählt immer alle Optionen
+        // Stimmen: Bob nimmt überall teil
         voteRepository.save(Vote.builder()
                 .pollId(pollTest.getId())
                 .userId(bob.getId())
@@ -87,10 +85,9 @@ public class DummyDataLoader implements CommandLineRunner {
                 .votedAt(LocalDateTime.now())
                 .build());
 
-        // Test: nimmt an Alices Umfrage teil (z. B. erste zwei Optionen)
+        // Stimme von Test bei Alice (erste zwei Optionen)
         var aliceOptionIds = pollAlice.getOptions().stream().map(Option::getId).toList();
         var testChoiceForAlice = aliceOptionIds.subList(0, Math.min(2, aliceOptionIds.size()));
-
         voteRepository.save(Vote.builder()
                 .pollId(pollAlice.getId())
                 .userId(test.getId())
@@ -99,8 +96,7 @@ public class DummyDataLoader implements CommandLineRunner {
                 .votedAt(LocalDateTime.now())
                 .build());
 
-        // Gast: nimmt an Alices Umfrage teil, OTP = "Einmal"
-        // (Name frei wählbar; keine userId)
+        // Beispielstimme eines Gasts mit OTP
         voteRepository.save(Vote.builder()
                 .pollId(pollAlice.getId())
                 .userId(null)
@@ -114,32 +110,16 @@ public class DummyDataLoader implements CommandLineRunner {
         System.out.println("Dummy-Daten erfolgreich eingefügt.");
     }
 
-    /**
-     * Erzeugt eine Umfrage "Erste Umfrage" mit Beschreibung, Owner = user,
-     * und 4 Optionen: 2 Tage (morgen/übermorgen) mit jeweils 2 Timeslots.
-     */
+    // Erzeugt 4 Optionen (2 Tage mit je 2 Slots) und speichert die Umfrage
     private Poll createAndSavePollWithOptions(String title, String description, User owner) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime day1 = now.plusDays(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
         LocalDateTime day2 = now.plusDays(2).withHour(0).withMinute(0).withSecond(0).withNano(0);
 
-        // 2 Slots pro Tag
-        Option d1s1 = Option.builder()
-                .startTime(day1.withHour(10))
-                .endTime(day1.withHour(11))
-                .build();
-        Option d1s2 = Option.builder()
-                .startTime(day1.withHour(14))
-                .endTime(day1.withHour(15))
-                .build();
-        Option d2s1 = Option.builder()
-                .startTime(day2.withHour(9))
-                .endTime(day2.withHour(10))
-                .build();
-        Option d2s2 = Option.builder()
-                .startTime(day2.withHour(13))
-                .endTime(day2.withHour(14))
-                .build();
+        Option d1s1 = Option.builder().startTime(day1.withHour(10)).endTime(day1.withHour(11)).build();
+        Option d1s2 = Option.builder().startTime(day1.withHour(14)).endTime(day1.withHour(15)).build();
+        Option d2s1 = Option.builder().startTime(day2.withHour(9)).endTime(day2.withHour(10)).build();
+        Option d2s2 = Option.builder().startTime(day2.withHour(13)).endTime(day2.withHour(14)).build();
 
         List<Option> options = List.of(d1s1, d1s2, d2s1, d2s2);
 
@@ -150,11 +130,9 @@ public class DummyDataLoader implements CommandLineRunner {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        // Optionen mit Poll verknüpfen (wichtig für JPA) und in Poll setzen
         options.forEach(opt -> opt.setPoll(poll));
         poll.setOptions(new ArrayList<>(options));
 
-        // Cascade.ALL ist an Poll.options aktiv -> pollRepository.save(poll) speichert auch Optionen
         return pollRepository.save(poll);
     }
 }

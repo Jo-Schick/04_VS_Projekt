@@ -21,8 +21,6 @@ import java.util.Optional;
 @RequestMapping
 public class AuthController {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
-
     private final UserRepository userRepository;
     private final BCryptPasswordEncoder passwordEncoder;
 
@@ -35,24 +33,20 @@ public class AuthController {
 
     @GetMapping("/login")
     public String loginForm(Model model) {
-        // Leeres Formular bereitstellen
         model.addAttribute("userLoginDto", new UserLoginDto());
         return "login";
     }
 
     @PostMapping("/login")
     public String login(@ModelAttribute UserLoginDto dto, HttpSession session, Model model) {
-        // Benutzer anhand E-Mail suchen
         Optional<User> userOpt = userRepository.getUserByEmail(dto.getEmail());
 
-        // Prüfen ob Passwort korrekt ist
         if (userOpt.isEmpty() || !passwordEncoder.matches(dto.getPassword(), userOpt.get().getPasswordHash())) {
             model.addAttribute("error", "Login fehlgeschlagen.");
-            log.warn("Login fehlgeschlagen für: {}", dto.getEmail());
             return "login";
         }
 
-        // Benutzer in Session speichern
+        // Benutzer-ID in Session ablegen
         session.setAttribute("uuid", userOpt.get().getId());
         return "redirect:/dashboard";
     }
@@ -61,7 +55,6 @@ public class AuthController {
 
     @GetMapping("/register")
     public String registerForm(Model model) {
-        // Leeres Formular bereitstellen
         model.addAttribute("userRegisterDto", new UserRegisterDto());
         return "register";
     }
@@ -72,13 +65,12 @@ public class AuthController {
             model.addAttribute("error", "Passwörter stimmen nicht überein.");
             return "register";
         }
-        // Prüfen ob E-Mail schon existiert
+
         if (userRepository.getUserByEmail(dto.getEmail()).isPresent()) {
             model.addAttribute("error", "E-Mail bereits vergeben.");
             return "register";
         }
 
-        // Neuen Benutzer anlegen und Passwort hashen
         User user = User.builder()
                 .email(dto.getEmail())
                 .username(dto.getUsername())
@@ -87,7 +79,7 @@ public class AuthController {
 
         userRepository.save(user);
 
-        // Benutzer direkt einloggen
+        // Direkt nach Registrierung anmelden
         session.setAttribute("uuid", user.getId());
         return "redirect:/dashboard";
     }
@@ -96,7 +88,6 @@ public class AuthController {
 
     @GetMapping("/logout")
     public String logout(HttpSession session) {
-        // Session beenden
         session.invalidate();
         return "redirect:/";
     }
