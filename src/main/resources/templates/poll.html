@@ -335,7 +335,7 @@
     }
 
     // ===== WebSocket mit Auto-Reconnect =====
-    const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/poll';
+    const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/poll?pollId=' + encodeURI(pollId);
     let socket = null;
     let reconnectAttempt = 0;
     let manuallyClosed = false;

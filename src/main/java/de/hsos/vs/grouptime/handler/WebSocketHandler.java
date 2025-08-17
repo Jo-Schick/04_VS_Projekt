@@ -19,7 +19,12 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class WebSocketHandler extends TextWebSocketHandler {
 
+    // (optional) globale Liste – nicht mehr für Broadcasts verwendet
     private final Set<WebSocketSession> sessions = ConcurrentHashMap.newKeySet();
+
+    // NEU: pro Poll die verbundenen Sessions
+    private final Map<UUID, Set<WebSocketSession>> pollSessions = new ConcurrentHashMap<>();
+
     private final VoteRepository voteRepository;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
@@ -27,20 +32,101 @@ public class WebSocketHandler extends TextWebSocketHandler {
         this.voteRepository = voteRepository;
     }
 
+    // ===== Session-Registrierung / -Pflege ===================================
+
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         sessions.add(session);
+
+        // pollId bereits beim Connect aus der Query binden (idealer Weg)
+        UUID pollIdFromQuery = extractPollIdFromQuery(session);
+        if (pollIdFromQuery != null) {
+            session.getAttributes().put("pollId", pollIdFromQuery);
+            registerSessionForPoll(pollIdFromQuery, session);
+        }
     }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        sessions.remove(session);
+
+        UUID pollId = getPollIdFromSession(session);
+        if (pollId != null) {
+            Set<WebSocketSession> set = pollSessions.get(pollId);
+            if (set != null) {
+                set.remove(session);
+                if (set.isEmpty()) {
+                    pollSessions.remove(pollId);
+                }
+            }
+        }
+    }
+
+    private void registerSessionForPoll(UUID pollId, WebSocketSession session) {
+        pollSessions.computeIfAbsent(pollId, k -> ConcurrentHashMap.newKeySet()).add(session);
+    }
+
+    private Set<WebSocketSession> sessionsFor(UUID pollId) {
+        return pollSessions.getOrDefault(pollId, Collections.emptySet());
+    }
+
+    private UUID extractPollIdFromQuery(WebSocketSession session) {
+        try {
+            if (session.getUri() == null) return null;
+            String query = session.getUri().getQuery();
+            if (query == null) return null;
+            for (String part : query.split("&")) {
+                String[] kv = part.split("=", 2);
+                if (kv.length == 2 && "pollId".equals(kv[0])) {
+                    return UUID.fromString(kv[1]);
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private UUID getPollIdFromSession(WebSocketSession session) {
+        Object attr = session.getAttributes().get("pollId");
+        if (attr instanceof UUID u) return u;
+        if (attr instanceof String s) {
+            try { return UUID.fromString(s); } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    /**
+     * Fallback: Falls die Session noch keiner pollId zugeordnet ist,
+     * versuche aus dem eingehenden Message-Payload (obj.pollId) zu binden.
+     */
+    private UUID ensurePollBinding(WebSocketSession session, JSONObject obj) {
+        UUID pollId = getPollIdFromSession(session);
+        if (pollId != null) return pollId;
+
+        if (obj.has("pollId")) {
+            try {
+                pollId = UUID.fromString(obj.getString("pollId"));
+                session.getAttributes().put("pollId", pollId);
+                registerSessionForPoll(pollId, session);
+                return pollId;
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    // ===== Message Handling ===================================================
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
         JSONObject obj = new JSONObject(message.getPayload());
         String type = obj.optString("type", "VOTE");
 
+        // Sicherstellen, dass die Session einer pollId zugeordnet ist
+        ensurePollBinding(session, obj);
+
         switch (type) {
             case "UNLOCK" -> handleUnlock(session, obj);
-            case "VOTE" -> handleVote(session, obj);
-            default -> handleVote(session, obj); // Fallback
+            case "VOTE"   -> handleVote(session, obj);
+            default       -> handleVote(session, obj);
         }
     }
 
@@ -51,17 +137,17 @@ public class WebSocketHandler extends TextWebSocketHandler {
         List<UUID> incoming = new ArrayList<>();
         if (obj.has("selectedOptionIds") && !obj.isNull("selectedOptionIds")) {
             JSONArray arr = obj.getJSONArray("selectedOptionIds");
-            for (int i = 0; i < arr.length(); i++) incoming.add(UUID.fromString(arr.getString(i)));
+            for (int i = 0; i < arr.length(); i++) {
+                incoming.add(UUID.fromString(arr.getString(i)));
+            }
         }
 
+        // User aus Session
         UUID userId = null;
         Object u = session.getAttributes().get("uuid");
         if (u instanceof UUID uu) userId = uu;
         else if (u instanceof String us) {
-            try {
-                userId = UUID.fromString(us);
-            } catch (Exception ignored) {
-            }
+            try { userId = UUID.fromString(us); } catch (Exception ignored) {}
         }
 
         // Eingaben
@@ -71,7 +157,6 @@ public class WebSocketHandler extends TextWebSocketHandler {
         if (clientName != null && clientName.isBlank()) clientName = null;
         boolean isAuth = obj.optBoolean("auth", false); // eingeloggte Clients senden auth:true
 
-        // Stimme finden
         // ==== Stimme finden (sicher) ====
         Vote vote;
         if (userId != null) {
@@ -93,9 +178,8 @@ public class WebSocketHandler extends TextWebSocketHandler {
                 if (session.isOpen()) session.sendMessage(new TextMessage(err.toString()));
                 return;
             }
-
         } else {
-            // Gast ohne Passwort: IMMER NEU anlegen (niemals per Name suchen!)
+            // Gast ohne Passwort: IMMER NEU anlegen (nie per Name suchen!)
             vote = null;
         }
 
@@ -139,7 +223,7 @@ public class WebSocketHandler extends TextWebSocketHandler {
 
         voteRepository.save(vote);
 
-        // Broadcast IMMER aus der gespeicherten Stimme
+        // Broadcast IMMER aus der gespeicherten Stimme – ABER nur an Clients dieser pollId
         JSONObject broadcast = new JSONObject();
         broadcast.put("type", "VOTE");
         broadcast.put("pollId", pollId.toString());
@@ -150,7 +234,7 @@ public class WebSocketHandler extends TextWebSocketHandler {
         broadcast.put("selectedOptionIds", outIds);
 
         TextMessage out = new TextMessage(broadcast.toString());
-        for (WebSocketSession s : sessions) {
+        for (WebSocketSession s : sessionsFor(pollId)) {
             if (s.isOpen()) s.sendMessage(out);
         }
     }
@@ -178,13 +262,14 @@ public class WebSocketHandler extends TextWebSocketHandler {
         ok.put("type", "UNLOCK_OK");
         ok.put("pollId", pollId.toString());
         ok.put("voteId", vote.getId().toString());
-        ok.put("username", vote.getUsername()); // Alias oder echter Name (bei eingeloggten)
+        ok.put("username", vote.getUsername());
         JSONArray sel = new JSONArray();
         if (vote.getSelectedOptionIds() != null) {
             for (UUID id : vote.getSelectedOptionIds()) sel.put(id.toString());
         }
         ok.put("selectedOptionIds", sel);
 
+        // Antwort nur an den Absender (kein Broadcast)
         if (session.isOpen()) session.sendMessage(new TextMessage(ok.toString()));
     }
 
@@ -204,11 +289,6 @@ public class WebSocketHandler extends TextWebSocketHandler {
         fail.put("type", "UNLOCK_FAIL");
         fail.put("reason", reason);
         session.sendMessage(new TextMessage(fail.toString()));
-    }
-
-    @Override
-    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        sessions.remove(session);
     }
 
     private String generateOtp() {
