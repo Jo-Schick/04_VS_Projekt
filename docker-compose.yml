@@ -4,7 +4,6 @@ services:
     container_name: grouptime-app
     environment:
       SERVER_PORT: ${SERVER_PORT:-9090}
-      DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-5432}
       DB_NAME: ${DB_NAME:-grouptime}
       DB_USER: ${DB_USER:-grouptime}
@@ -23,7 +22,7 @@ services:
       POSTGRES_USER: ${DB_USER:-grouptime}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-grouptime}
     ports:
-      - "${DB_PORTS:-5432}:${DB_PORTS:-5432}"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
