@@ -43,6 +43,7 @@
         </button>
 
         <!-- Burger-Inhalt -->
+        <!-- Angemeldeter Nutzer -->
         <div class="collapse navbar-collapse ms-auto" id="mainNav">
             <ul class="navbar-nav ms-auto m-2" th:if="${session.uuid != null}">
                 <li class="nav-item ms-auto me-2">
@@ -52,6 +53,7 @@
                     <a class="nav-link" th:href="@{/logout}">Logout</a>
                 </li>
             </ul>
+            <!-- Gast Nutzer -->
             <ul class="navbar-nav ms-auto m-2" th:if="${session.uuid == null}">
                 <li class="nav-item ms-auto me-2">
                     <a class="nav-link" th:href="@{/login}">Login</a>
