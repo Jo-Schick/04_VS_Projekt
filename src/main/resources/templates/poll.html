@@ -33,7 +33,7 @@
     <div class="container">
         <!-- Links: Brand + Neue Umfrage -->
         <a class="navbar-brand fw-bold me-3" th:href="@{/dashboard}">GroupTime</a>
-        <a class="nav-link" th:href="@{/polls/create}">Neue Umfrage</a>
+        <a class="nav-link" th:href="@{/polls/create}" th:if="${username != null}">Neue Umfrage</a>
 
         <!-- Rechts: Burger -->
         <button class="navbar-toggler ms-auto" type="button"
@@ -44,12 +44,20 @@
 
         <!-- Burger-Inhalt -->
         <div class="collapse navbar-collapse ms-auto" id="mainNav">
-            <ul class="navbar-nav ms-auto m-2">
+            <ul class="navbar-nav ms-auto m-2" th:if="${session.uuid != null}">
                 <li class="nav-item ms-auto me-2">
                     <a class="nav-link" th:href="@{/profile}">Profil</a>
                 </li>
                 <li class="nav-item ms-auto me-2">
-                    <a class="nav-link text-danger" th:href="@{/logout}">Logout</a>
+                    <a class="nav-link" th:href="@{/logout}">Logout</a>
+                </li>
+            </ul>
+            <ul class="navbar-nav ms-auto m-2" th:if="${session.uuid == null}">
+                <li class="nav-item ms-auto me-2">
+                    <a class="nav-link" th:href="@{/login}">Login</a>
+                </li>
+                <li class="nav-item ms-auto me-2">
+                    <a class="nav-link" th:href="@{/register}" >Registrieren</a>
                 </li>
             </ul>
         </div>
