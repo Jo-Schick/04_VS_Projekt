@@ -1,5 +1,8 @@
 # GroupTime
 
+> **Modul:** Verteilte Systeme · **Dozent/in:** Eikerling · **Semester:** SoSe 25 (4. Semester) · Medieninformatik, Hochschule Osnabrück
+
+
 GroupTime ist eine Webanwendung, mit der Sie Gruppenabstimmungen und Terminfindungen schnell und unkompliziert
 organisieren können.  
 Die Anwendung basiert auf **Spring Boot (Java 17)**, verwendet eine **PostgreSQL 16** Datenbank und läuft vollständig in
